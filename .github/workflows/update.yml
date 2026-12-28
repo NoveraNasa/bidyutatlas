@@ -50,12 +50,12 @@ jobs:
           git add history.csv readings.json
           git diff --cached --quiet || git commit -m "New readings"
           git push origin data
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         if: steps.collect.outputs.changed == 'true' || github.event_name != 'schedule'
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         if: steps.collect.outputs.changed == 'true' || github.event_name != 'schedule'
         with:
           path: site
       - id: deployment
         if: steps.collect.outputs.changed == 'true' || github.event_name != 'schedule'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

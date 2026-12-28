@@ -132,7 +132,7 @@ const NS=(w,h)=>`0 0 ${w} ${h}`;
 const STK=[['gas',r=>r[2]],['coal',r=>r[4]],['oil',r=>r[3]],['imp',imp],['nuclear',r=>r[8]],['solar',r=>r[6]+r[5]+r[7]]];
 function tline(){const s=$('tls'),w=s.clientWidth,h=s.clientHeight,pl=8,X=j=>pl+(w-16)*j/(N-1),mx=Math.max(...R.map(r=>r[1]))*1.04,Y=v=>h-18-(h-22)*v/mx;s.setAttribute('viewBox',NS(w,h));let lo=R.map(()=>0),o='';
 for(const[k,f]of STK){const hi=R.map((r,j)=>lo[j]+f(r));o+=`<path fill="${COL[k]}" opacity=".88" d="M${hi.map((v,j)=>X(j).toFixed(1)+' '+Y(v).toFixed(1)).join('L')}L${lo.map((v,j)=>X(j).toFixed(1)+' '+Y(v).toFixed(1)).reverse().join('L')}Z"/>`;lo=hi}
-R.forEach((r,j)=>{if(r[0]%24==0){o+=`<line x1="${X(j)}" x2="${X(j)}" y1="4" y2="${h}" stroke="#150a1e"/>`;o+=`<text x="${X(j)+5}" y="${h-3}" fill="#cdb6d6" font-size="13">${w>620?dt(r[0]).day+' ':''}${dt(r[0]).d}</text>`}});
+R.forEach((r,j)=>{if(r[0]%24==0){o+=`<line x1="${X(j)}" x2="${X(j)}" y1="4" y2="${h}" stroke="#150a1e"/>`;if(X(j)<w-(w>620?56:26))o+=`<text x="${X(j)+5}" y="${h-3}" fill="#cdb6d6" font-size="13">${w>620?dt(r[0]).day+' ':''}${dt(r[0]).d}</text>`}});
 if(N-1>LAST)o+=`<rect x="${X(LAST)}" y="0" width="${X(N-1)-X(LAST)}" height="${h-18}" fill="#150a1e" opacity=".45"/><line x1="${X(LAST)}" x2="${X(LAST)}" y1="0" y2="${h-18}" stroke="#ffd23f" stroke-width="2" stroke-dasharray="4 4"/>`;s.innerHTML=o+`<line id="cur" y1="0" y2="${h}" stroke="#fff" stroke-width="3"/>`;s._X=X}
 /* ---------- panel ---------- */
 const row=(k,v,m,c)=>`<div class="row"><span>${k}</span><div class="bar"><i style="width:${Math.min(100,v/m*100)}%;background:${c}"></i></div><span class="n">${nf(v)}</span></div>`;

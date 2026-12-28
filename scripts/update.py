@@ -3,10 +3,11 @@
 Reads the public hourly table, merges it into data/history.csv, and writes the
 last seven days to site/readings.json for the page.
 """
-import csv, json, os, sys, time, urllib.request
+import csv, json, os, re, ssl, subprocess, sys, tempfile, time, urllib.request
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 HISTORY, OUT = ROOT / "data/history.csv", ROOT / "site/readings.json"
@@ -68,16 +69,53 @@ def parse(html):
     return good, bad
 
 
+def openssl(*args, data=None):
+    return subprocess.run(["openssl", *args], input=data, capture_output=True, check=True).stdout
+
+
+def complete_chain(host, port=443):
+    """The source's server leaves out its intermediate certificate. Browsers download it; do the same.
+
+    Nothing is trusted blindly: the downloaded certificate must itself be signed by an authority
+    this computer already trusts, and the server's certificate and name are then checked as usual.
+    """
+    leaf = ssl.get_server_certificate((host, port), timeout=30)     # read only to learn the issuer's address
+    found = re.search(r"CA Issuers - URI:(http://\S+)", openssl("x509", "-noout", "-text", data=leaf.encode()).decode())
+    if not found:
+        raise ssl.SSLError("The server's certificate does not say where its issuer is")
+    with urllib.request.urlopen(found[1], timeout=30) as r:
+        raw = r.read()
+    pem = raw if b"-----BEGIN" in raw else openssl("x509", "-inform", "DER", data=raw)
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "issuer.pem"
+        path.write_bytes(pem)
+        openssl("verify", str(path))                                # fails unless a trusted root signed it
+        context = ssl.create_default_context()
+        context.load_verify_locations(path)
+    print("completed the certificate chain using", found[1])
+    return context
+
+
+CONTEXTS = {}
+
+
 def get(url, tries=3):
+    host = urlsplit(url).hostname
     for n in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "BidyutAtlas/1.0 (hourly public data map)"})
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=60, context=CONTEXTS.get(host)) as r:
                 return r.read().decode("utf-8", "replace")
         except OSError as e:
             print(f"try {n + 1}: {e}")
             if n == tries - 1:
                 raise
+            if "CERTIFICATE_VERIFY_FAILED" in str(e) and host not in CONTEXTS:
+                try:
+                    CONTEXTS[host] = complete_chain(host, urlsplit(url).port or 443)
+                    continue
+                except (OSError, subprocess.CalledProcessError) as e2:
+                    print("could not complete the certificate chain:", getattr(e2, "stderr", None) or e2)
             time.sleep(10 * (n + 1))
 
 
