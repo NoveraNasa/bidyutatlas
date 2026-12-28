@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>BidyutAtlas</title>
+<meta name="description" content="Interactive map of Bangladesh's electricity system. Follow the latest hourly generation or play back the past seven days, see power lines, plants and simulated flows, and open views on cross-border imports, solar and cost. Dark plum map with a coloured timeline; an electricity map or grid dashboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@600;700;800&family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1d0f28;--pan:#2a1839;--line:#4b325f;--ink:#fdf3fa;--dim:#cdb6d6;--hot:#ff5d8f;--gas:#5fb0ff;--coal:#b9a3a8;--oil:#ff8a4c;--nuclear:#a6e65a;--hydro:#35cfc3;--solar:#ffd23f;--wind:#dcefff;--imp:#ff5d8f}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Hind Siliguri",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.n{font-family:"Baloo Da 2","Hind Siliguri",sans-serif;line-height:1.05;margin:0}
+.n,td{font-variant-numeric:tabular-nums}p{margin:0}a{color:#ffb3cb}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;min-height:44px}
+:focus-visible{outline:3px solid var(--solar);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.app{display:grid;grid-template:auto minmax(0,1fr) auto/350px minmax(0,1fr);grid-template-areas:"h h""p m""t t";height:100dvh;min-height:640px}
+@media(max-width:860px){.app{display:block;height:auto}}
+</style></head><body><div class="app">
+<style>
+header{grid-area:h;display:flex;flex-wrap:wrap;align-items:center;gap:4px 28px;padding:8px 20px;background:var(--hot);color:#2a0716}
+header h1{font-size:32px;font-weight:800}header h1 span{font-weight:600;font-size:22px;margin-left:6px}
+#age{margin-left:auto;font-weight:600;font-size:15px}nav{display:flex;overflow-x:auto;gap:4px}nav button{flex:none;padding:0 14px;border-radius:22px;font-weight:600}
+nav button[aria-pressed=true]{background:#2a0716;color:#fff}
+</style>
+<header><h1>BidyutAtlas<span lang="bn">বিদ্যুৎ</span></h1>
+<nav aria-label="Views"><button data-v="overview">Overview</button><button data-v="cross-border">Cross-border</button><button data-v="solar">Solar</button><button data-v="cost">Cost</button><button data-v="about">Data and method</button></nav><span id="age" role="status"></span></header>
+<style>
+.map{grid-area:m;position:relative;overflow:hidden;background:#12233f;touch-action:pan-y}
+.map canvas{position:absolute;inset:0;width:100%;height:100%}#fx{cursor:grab}
+.tools{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.tools input{width:210px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--pan);padding:0 16px}
+.tg{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.tg button,.zm button{background:var(--pan);border:1px solid var(--line);border-radius:22px;padding:0 14px}
+.tg button[aria-pressed=true]{background:var(--ink);color:#2a1839;font-weight:600}
+.zm{position:absolute;right:14px;bottom:38px;display:grid;gap:6px}.zm button{width:44px;padding:0;font-size:20px}
+.key{position:absolute;left:14px;bottom:38px;font-size:14px;display:grid;gap:3px;background:#1d0f28d9;padding:8px 12px;border-radius:10px;pointer-events:none}
+.key i{display:inline-block;width:26px;border-radius:3px;margin-right:8px;vertical-align:middle}
+.cr{position:absolute;right:14px;bottom:8px;font-size:13px;color:var(--dim)}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:#2a1839;border-radius:10px;padding:8px 12px;font-size:14px;max-width:240px;display:none;z-index:3}#tip b{display:block;font-size:15px}
+@media(max-width:860px){.map{height:min(74vh,600px)}.tools input{width:170px}}
+</style>
+<main class="map" id="map"><canvas id="base" role="img" aria-label="Map of Bangladesh's transmission lines, substations and power plants"></canvas><canvas id="fx"></canvas>
+<div class="tools"><input id="find" list="pl" placeholder="Find a plant" aria-label="Find a plant or substation"><datalist id="pl"></datalist>
+<div class="tg"><button id="tf" aria-pressed="true">Flow</button><button id="tp" aria-pressed="true">Plants</button><button id="tl" aria-pressed="true">132 kV</button></div></div>
+<div class="key"><span><i style="height:4px;background:#ffe9f2"></i>400 kV</span><span><i style="height:3px;background:#c08bd6"></i>230 kV</span><span><i style="height:2px;background:#80609a"></i>132 kV</span><span><i style="height:6px;width:6px;margin:0 18px 0 10px;background:#fff"></i>Simulated flow</span></div>
+<div class="zm"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="zr" aria-label="Reset the map">⤢</button></div>
+<div class="cr">Lines © OpenStreetMap contributors</div><div id="tip"></div></main>
+<style>
+#live{border:2px solid var(--hydro);border-radius:22px;padding:0 18px;font-weight:600}#live[aria-pressed=true]{background:var(--hydro);color:#06211f}.time{grid-area:t;display:grid;grid-template-columns:auto 215px minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 20px;background:#150a1e}
+#play{width:56px;height:56px;border-radius:50%;background:var(--solar);color:#2a1839;font-size:20px}
+.when b{display:block;font:700 22px/1.1 "Baloo Da 2"}.when span{color:var(--dim);font-size:14px}
+.tl{position:relative;height:104px}.tl svg{width:100%;height:100%;display:block}.tl input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:ew-resize}
+.tl:focus-within{outline:3px solid var(--solar);outline-offset:2px}
+@media(max-width:860px){.time{grid-template-columns:auto 1fr auto;position:sticky;bottom:0;z-index:4}.tl{grid-column:1/4;order:4;height:84px}}
+</style>
+<section class="time" aria-label="Timeline"><button id="play" aria-label="Play the week">▶</button><div class="when"><b id="wt"></b><span id="ws"></span></div>
+<div class="tl"><svg id="tls"></svg><input type="range" id="t" min="0" max="182" value="182" aria-label="Time"></div><button id="live">Latest</button></section>
+<style>
+aside{grid-area:p;overflow-y:auto;background:var(--pan);padding:20px}
+aside .big{font-size:52px;font-weight:800}aside .big small{font-size:22px}
+aside h2{font-size:26px;margin-bottom:10px}aside h3{font-size:20px;margin:22px 0 8px}
+.est{display:inline-block;background:var(--solar);color:#2a1839;border-radius:6px;padding:2px 10px;font-weight:600;font-size:14px}.dim{color:var(--dim);font-size:14px}.row{display:grid;grid-template-columns:104px 1fr 66px;gap:10px;align-items:center;padding:5px 0}
+.row .n{text-align:right;font-size:17px;font-weight:600}.bar{height:12px;border-radius:6px;background:#1d0f28;overflow:hidden}.bar i{display:block;height:100%;border-radius:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.two .n{font-size:26px;font-weight:700}
+aside svg{width:100%;height:150px;display:block}.jump{display:block;width:100%;text-align:left;padding:8px 0;border-top:1px solid var(--line)}.jump b{display:block;color:var(--solar)}
+aside p+p{margin-top:10px}aside ul{padding-left:18px;margin:6px 0}aside li{margin:5px 0}
+</style>
+<aside id="panel" aria-live="off"><h2>Loading the grid</h2></aside></div>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),nf=x=>Math.round(x).toLocaleString('en-US');
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue('--'+v).trim();
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// row columns: 0 Dhaka clock hours since 1970, 1 total, 2 gas, 3 oil, 4 coal, 5 hydro, 6 solar, 7 wind, 8 nuclear, 9 Bheramara, 10 Tripura, 11 Adani, 12 Nepal
+const FU=['gas','oil','coal','hydro','solar','wind','nuclear'],NM={gas:'Gas',oil:'Liquid fuel',coal:'Coal',hydro:'Hydro',solar:'Solar',wind:'Wind',nuclear:'Nuclear',imp:'Imports'};
+const COL={};[...FU,'imp'].forEach(k=>COL[k]=css(k));
+const COST={2:3.52,3:17.8,4:6.36,9:9.33,10:9.33,11:13.83};
+let D,M,R,N=0,LAST=0,i=0,WX,view='overview',flow=[],playing=0,opt={tf:1,tp:1,tl:1};
+const imp=r=>r[9]+r[10]+r[11]+(r[12]||0),cost=r=>{let a=0,b=0;for(const k in COST){a+=r[k]*COST[k];b+=r[k]}return a/b};
+const dt=h=>{const x=new Date(h*36e5),o=(k,v)=>x.toLocaleDateString('en-GB',{timeZone:'UTC',[k]:v});return{d:x.getUTCDate(),mon:o('month','short'),day:o('weekday','short'),t:x.toISOString().slice(11,16)}};
+const say=h=>{const d=dt(h);return`${d.day} ${d.d} ${d.mon}, ${d.t}`},nowBD=()=>Date.now()/36e5+6;
+/* Hours not yet reported: yesterday at the same time plus the recent day-on-day change, for at most 6 hours */
+function estimate(rows){const at=new Map(rows.map(r=>[r[0],r])),L=Math.floor(rows.at(-1)[0]),out=[];const lag=nowBD()-L;if(lag>24)return out;
+const base=[0,1,2].map(j=>[at.get(L-j),at.get(L-j-24)]);if(base.some(b=>!b[0]||!b[1]))return out;
+for(let h=L+1;h<=Math.min(Math.floor(nowBD()),L+6);h++){const y=at.get(h-24);if(!y)break;const r=[h,0];for(let k=2;k<13;k++){r[k]=k==6?y[6]:Math.max(0,Math.round(y[k]+base.reduce((a,b)=>a+b[0][k]-b[1][k],0)/3));r[1]+=r[k]}r.est=true;out.push(r)}return out}
+const wx=(k,h)=>{if(!WX)return null;const n=Math.floor(h-WX.start),a=WX[k][n],b=WX[k][n+1];return a==null?null:h%1&&b!=null?(a+b)/2:a};
+/* ---------- map ---------- */
+const base=$('base'),fx=$('fx'),map=$('map');let W=0,H=0,dpr=1,Z={k:1,x:0,y:0},fit;
+const cs=Math.cos(23.7*Math.PI/180),P=(lon,lat)=>[((lon-90.35)*cs*fit*Z.k)+W/2+Z.x,(23.62-lat)*fit*Z.k+H/2+Z.y];
+function size(){W=map.clientWidth;H=map.clientHeight;dpr=Math.min(2,devicePixelRatio||1);for(const c of[base,fx]){c.width=W*dpr;c.height=H*dpr}fit=Math.min(H/6.5,W/(4.9*cs));draw()}
+const poly=(g,rs)=>{g.beginPath();for(const r of rs){r.forEach((p,j)=>{const q=P(p[0],p[1]);j?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath()}};
+const pts=e=>[[D.nodes[e[0]][1],D.nodes[e[0]][2]],...e[5],[D.nodes[e[1]][1],D.nodes[e[1]][2]]].map(p=>P(p[0],p[1]));
+const CITY=[['Dhaka',90.41,23.78],['Chattogram',91.8,22.35],['Khulna',89.55,22.82],['Rajshahi',88.6,24.37],['Sylhet',91.87,24.9],['Rangpur',89.25,25.75],['Barishal',90.35,22.7],['Mymensingh',90.4,24.75],["Cox's Bazar",91.98,21.44]];
+const LINKS=[[9,'Bheramara HVDC',1000,[88.25,24.1],[89,24.07]],[10,'Tripura',160,[91.6,23.7],[91.23,23.8]],[11,'Adani, Godda',1496,[87.35,24.83],[88.33,24.78]]];
+let gj=[];
+function label(g,s,x,y,f,c,al='left'){g.font=f;g.textAlign=al;g.lineWidth=4;g.lineJoin='round';g.strokeStyle='#1d0f28';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)}
+function draw(){if(!D||!W)return;const g=base.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+g.fillStyle='#12233f';g.fillRect(0,0,W,H);
+for(const c in M.countries){if(c=='Bangladesh')continue;poly(g,M.countries[c]);g.fillStyle='#26172f';g.fill();g.strokeStyle='#4b325f';g.lineWidth=1;g.stroke()}
+poly(g,M.countries.Bangladesh);g.fillStyle='#452659';g.fill();
+g.strokeStyle='#5b3a70';g.lineWidth=.7;for(const d of M.districts){poly(g,d[1]);g.stroke()}
+poly(g,M.countries.Bangladesh);g.strokeStyle='#ff5d8f';g.lineWidth=1.8;g.stroke();
+const dimL=view=='solar';gj=D.edges.map(pts);
+for(const v of[132,230,400]){if(v==132&&!opt.tl)continue;g.strokeStyle={132:'#80609a',230:'#c08bd6',400:'#ffe9f2'}[v];g.lineWidth={132:1,230:1.7,400:2.6}[v]*Math.min(1.8,Math.sqrt(Z.k));g.globalAlpha=dimL?.3:.9;g.beginPath();
+D.edges.forEach((e,j)=>{if(e[2]==v)gj[j].forEach((q,n)=>n?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]))});g.stroke()}g.globalAlpha=1;
+const r=R[i];
+if(opt.tp){const s=Math.min(1.7,Math.pow(Z.k,.4))*Math.max(.7,Math.min(1.1,H/760));[...D.plants].sort((a,b)=>b[2]-a[2]).forEach(p=>{if(view=='solar'&&p[1]!='solar')return;const q=P(p[3],p[4]),rad=(view=='solar'?5+Math.sqrt(p[2])*.9:2.2+Math.sqrt(p[2])*.27)*s;g.beginPath();g.arc(q[0],q[1],rad,0,7);g.globalAlpha=r[2+FU.indexOf(p[1])]>0?.92:.25;g.fillStyle=COL[p[1]];g.fill();g.globalAlpha=1;g.strokeStyle='#1d0f28';g.lineWidth=1;g.stroke()})}
+for(const[k,n,cap,a,b]of LINKS){const A=P(...a),B=P(...b),on=r[k]>0;g.strokeStyle=on?COL.imp:'#8d6f99';g.lineWidth=on?3+r[k]/160:2;g.setLineDash(on?[]:[5,6]);g.beginPath();g.moveTo(...A);g.lineTo(...B);g.stroke();g.setLineDash([]);const right=k==10,x=right?A[0]+6:Math.max(8,Math.min(A[0]-60,W-150)),y=A[1]+(k==9?26:-14);
+label(g,n,x,y-(k==9?0:16),'600 14px "Hind Siliguri"',COL.imp);label(g,on?nf(r[k])+' MW':'No supply',x,y+(k==9?18:2),'700 17px "Baloo Da 2"','#fff')}
+if(Z.k<9)for(const[n,x,y]of CITY){const q=P(x,y);label(g,n,q[0]+9,q[1]+5,'600 '+(n=='Dhaka'?17:14)+'px "Hind Siliguri"','#fff')}
+if(Z.k>2.6){for(const p of D.plants)if(opt.tp&&p[2]*Z.k>1500&&(view!='solar'||p[1]=='solar')){const q=P(p[3],p[4]);if(q[0]>0&&q[0]<W&&q[1]>0&&q[1]<H)label(g,p[0],q[0]+10,q[1]-8,'500 13px "Hind Siliguri"','#ffe9f2')}}
+const bay=P(90.6,21.35);label(g,'Bay of Bengal',bay[0],bay[1],'500 15px "Hind Siliguri"','#8fb0de','center');
+const bh=P(89.6,26.95);if(bh[1]>10)label(g,'India',P(92.9,25.7)[0],P(92.9,25.7)[1],'500 15px "Hind Siliguri"','#b596c4','center');
+label(g,'Myanmar',P(93.6,21.9)[0],P(93.6,21.9)[1],'500 15px "Hind Siliguri"','#b596c4','center')}
+let t0=0;
+function pulse(ts){requestAnimationFrame(pulse);if(!D||(calm&&t0==i+Z.k+Z.x+1))return;if(calm)t0=i+Z.k+Z.x+1;const g=fx.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);if(!opt.tf||view=='solar')return;g.fillStyle='#fff';
+D.edges.forEach((e,j)=>{const f=flow[j],a=Math.abs(f);if(a<35||(e[2]==132&&!opt.tl))return;let q=gj[j];if(f<0)q=[...q].reverse();const sp=e[2]==400?34:e[2]==230?30:26,rad=Math.min(4.2,1+Math.sqrt(a)/11);let off=(calm?sp/2:(ts*.022)%sp),L=0;
+for(let n=1;n<q.length;n++){const A=q[n-1],B=q[n],l=Math.hypot(B[0]-A[0],B[1]-A[1]);while(off<L+l){const u=(off-L)/l;g.beginPath();g.arc(A[0]+(B[0]-A[0])*u,A[1]+(B[1]-A[1])*u,rad,0,7);g.fill();off+=sp}L+=l}})}
+/* pan, zoom, hover */
+function zoom(f,x=W/2,y=H/2){const k=Math.max(.8,Math.min(24,Z.k*f)),s=k/Z.k;Z.x=(Z.x+W/2-x)*s+x-W/2;Z.y=(Z.y+H/2-y)*s+y-H/2;Z.k=k;draw()}
+const ptr=new Map();let pinch=0,moved=0;
+fx.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0016),e.offsetX,e.offsetY)},{passive:false});
+fx.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,[e.offsetX,e.offsetY]);moved=0;fx.setPointerCapture(e.pointerId)});
+fx.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o){tip(e.offsetX,e.offsetY);return}const dx=e.offsetX-o[0],dy=e.offsetY-o[1];ptr.set(e.pointerId,[e.offsetX,e.offsetY]);moved+=Math.abs(dx)+Math.abs(dy);
+if(ptr.size==2){const[a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom(d/pinch,(a[0]+b[0])/2,(a[1]+b[1])/2);pinch=d}else{Z.x+=dx;Z.y+=dy;draw();$('tip').style.display='none'}});
+for(const n of['pointerup','pointercancel'])fx.addEventListener(n,e=>{ptr.delete(e.pointerId);pinch=0;if(n=='pointerup'&&moved<6)tip(e.offsetX,e.offsetY)});
+fx.addEventListener('pointerleave',()=>$('tip').style.display='none');
+const nn=k=>D.nodes[k][0]||'junction';
+function tip(x,y){if(!D)return;const T=$('tip');let h='',bd=14;if(opt.tp)for(const p of D.plants){if(view=='solar'&&p[1]!='solar')continue;const q=P(p[3],p[4]),d=Math.hypot(q[0]-x,q[1]-y);if(d<bd){bd=d;const tot=D.plants.reduce((a,o)=>a+(o[1]==p[1]?o[2]:0),0),now=R[i][2+FU.indexOf(p[1])];h=`<b>${esc(p[0])}</b>${NM[p[1]]}, ${nf(p[2])} MW capacity<br>Modelled output: ${nf(now*p[2]/tot)} MW`}}
+if(!h){bd=8;gj.forEach((q,j)=>{const e=D.edges[j];if(e[2]==132&&!opt.tl)return;for(let n=1;n<q.length;n++){const[a,b]=[q[n-1],q[n]],l=(b[0]-a[0])**2+(b[1]-a[1])**2,u=l?Math.max(0,Math.min(1,((x-a[0])*(b[0]-a[0])+(y-a[1])*(b[1]-a[1]))/l)):0,d=Math.hypot(a[0]+u*(b[0]-a[0])-x,a[1]+u*(b[1]-a[1])-y);if(d<bd){bd=d;const f=flow[j],s=f<0?[e[1],e[0]]:[e[0],e[1]];h=`<b>${esc(nn(s[0]))} to ${esc(nn(s[1]))}</b>${e[2]} kV, about ${e[4]} km<br>Simulated flow: ${nf(Math.abs(f))} MW`}}})}
+T.innerHTML=h;T.style.display=h?'block':'none';T.style.left=Math.min(x+14,W-245)+'px';T.style.top=Math.min(y+14,H-90)+'px'}
+/* ---------- timeline ---------- */
+const NS=(w,h)=>`0 0 ${w} ${h}`;
+const STK=[['gas',r=>r[2]],['coal',r=>r[4]],['oil',r=>r[3]],['imp',imp],['nuclear',r=>r[8]],['solar',r=>r[6]+r[5]+r[7]]];
+function tline(){const s=$('tls'),w=s.clientWidth,h=s.clientHeight,pl=8,X=j=>pl+(w-16)*j/(N-1),mx=Math.max(...R.map(r=>r[1]))*1.04,Y=v=>h-18-(h-22)*v/mx;s.setAttribute('viewBox',NS(w,h));let lo=R.map(()=>0),o='';
+for(const[k,f]of STK){const hi=R.map((r,j)=>lo[j]+f(r));o+=`<path fill="${COL[k]}" opacity=".88" d="M${hi.map((v,j)=>X(j).toFixed(1)+' '+Y(v).toFixed(1)).join('L')}L${lo.map((v,j)=>X(j).toFixed(1)+' '+Y(v).toFixed(1)).reverse().join('L')}Z"/>`;lo=hi}
+R.forEach((r,j)=>{if(r[0]%24==0){o+=`<line x1="${X(j)}" x2="${X(j)}" y1="4" y2="${h}" stroke="#150a1e"/>`;o+=`<text x="${X(j)+5}" y="${h-3}" fill="#cdb6d6" font-size="13">${w>620?dt(r[0]).day+' ':''}${dt(r[0]).d}</text>`}});
+if(N-1>LAST)o+=`<rect x="${X(LAST)}" y="0" width="${X(N-1)-X(LAST)}" height="${h-18}" fill="#150a1e" opacity=".45"/><line x1="${X(LAST)}" x2="${X(LAST)}" y1="0" y2="${h-18}" stroke="#ffd23f" stroke-width="2" stroke-dasharray="4 4"/>`;s.innerHTML=o+`<line id="cur" y1="0" y2="${h}" stroke="#fff" stroke-width="3"/>`;s._X=X}
+/* ---------- panel ---------- */
+const row=(k,v,m,c)=>`<div class="row"><span>${k}</span><div class="bar"><i style="width:${Math.min(100,v/m*100)}%;background:${c}"></i></div><span class="n">${nf(v)}</span></div>`;
+function chart(id,series,max,unit){const s=$(id);if(!s)return;const w=s.clientWidth,h=150,X=j=>(w-2)*j/(N-1)+1,Y=v=>h-20-(h-38)*v/max;s.setAttribute('viewBox',NS(w,h));
+s.innerHTML=[0,.5,1].map(f=>`<line x1="0" x2="${w}" y1="${Y(max*f)}" y2="${Y(max*f)}" stroke="#4b325f"/><text x="0" y="${Y(max*f)-4}" fill="#cdb6d6" font-size="13">${f?nf(max*f)+(f==1?' '+unit:''):''}</text>`).join('')+R.map((r,j)=>r[0]%48==0?`<text x="${X(j)}" y="${h-3}" fill="#cdb6d6" font-size="13">${dt(r[0]).d} ${dt(r[0]).mon}</text>`:'').join('')+series.map(([c,f])=>`<path fill="none" stroke="${c}" stroke-width="2" d="M${R.map((r,j)=>X(j).toFixed(1)+' '+Y(f(r)??0).toFixed(1)).join('L')}"/>`).join('')+`<line x1="${X(i)}" x2="${X(i)}" y1="0" y2="${h-18}" stroke="#fff" stroke-width="2"/>`}
+const ghi=r=>wx('ghi',r[0]),best=(f,S=R.slice(0,LAST+1))=>S.reduce((a,b)=>f(b)>f(a)?b:a);
+function facts(){const pk=best(r=>r[1]),lo=best(r=>-r[1]),im=best(r=>imp(r)/r[1]),sol=best(r=>r[6]),out=[[pk,'Highest supply',`${nf(pk[1])} MW`],[lo,'Lowest supply',`${nf(lo[1])} MW`],[im,'Highest import share',`${(imp(im)/im[1]*100).toFixed(0)}% of supply`],[sol,'Best solar reading',`${nf(sol[6])} MW`]];
+for(const[k,n]of[[11,'Adani supply'],[9,'Bheramara link'],[8,'Rooppur nuclear']])for(let j=LAST;j>0;j--){const a=R[j-1][k],b=R[j][k];if((a>0)!=(b>0)){out.unshift([R[j],n+(b>0?' came on':' went to zero'),b>0?`${nf(b)} MW`:`From ${nf(a)} MW`]);break}}return out}
+function panel(){const r=R[i],p=$('panel'),im=imp(r),T=r[1],tag=r.est?'<p class="est">Estimate, not yet reported</p>':'';
+if(view=='overview'){const m=6000,L=[['coal',r[4]],['gas',r[2]],['imp',im],['oil',r[3]],['nuclear',r[8]],['solar',r[6]],['hydro',r[5]],['wind',r[7]]];
+p.innerHTML=`<h2>Power supplied</h2>${tag}<div class="n big">${(T/1000).toFixed(1)} <small>GW</small></div><div class="two"><div><div class="n">${(im/T*100).toFixed(0)}%</div><span class="dim">imported</span></div><div><div class="n">${((r[4]+r[2]+r[3])/T*100).toFixed(0)}%</div><span class="dim">from fossil fuel at home</span></div></div>
+<h3>By source, MW</h3>${L.map(([k,v])=>row(NM[k],v,m,COL[k])).join('')}
+<h3>In the past seven days</h3><p class="dim" style="margin-bottom:8px">Select one to jump to it.</p>${facts().map(([q,t,x])=>`<button class="jump" data-h="${q[0]}"><b>${t}</b>${x}, ${say(q[0])}</button>`).join('')}`}
+if(view=='cross-border'){p.innerHTML=`<h2>Imports</h2>${tag}<div class="n big" style="color:var(--imp)">${nf(im)} <small>MW</small></div><p>${(im/T*100).toFixed(1)}% of supply. Every import comes over a line from India.</p><h3>Link, MW of capacity</h3>${[['Adani, Godda',11,1496],['Bheramara',9,1000],['Tripura',10,160],['Nepal',12,40]].map(([n,k,c])=>`<div class="row"><span>${n}</span><div class="bar"><i style="width:${(r[k]||0)/c*100}%;background:var(--imp)"></i></div><span class="n">${nf(r[k]||0)}</span></div><p class="dim" style="margin:-4px 0 4px 114px">of ${nf(c)}</p>`).join('')}<h3>All imports, MW</h3><svg id="c1"></svg>
+<p style="margin-top:12px">Over these seven days imports ranged from ${nf(imp(best(q=>-imp(q))))} to ${nf(imp(best(imp)))} MW. Adani's plant alone peaked at ${nf(best(q=>q[11])[11])} MW.</p>`;chart('c1',[[COL.imp,imp]],3000,'MW')}
+if(view=='solar'){const S=D.plants.filter(q=>q[1]=='solar').slice(0,6);p.innerHTML=`<h2>Solar power</h2>${tag}<div class="n big" style="color:var(--solar)">${nf(r[6])} <small>MW</small></div><div class="two"><div><div class="n">${ghi(r)==null?'–':nf(ghi(r))} <small style="font-size:15px">W/m²</small></div><span class="dim">sunlight in Dhaka, modelled</span></div><div><div class="n">${wx('temp',r[0])==null?'–':Math.round(wx('temp',r[0]))} °C</div><span class="dim">Dhaka, modelled</span></div></div>
+<h3><span style="color:var(--solar)">Solar MW</span> and <span style="color:var(--wind)">sunlight W/m²</span></h3><svg id="c1"></svg><p style="margin-top:12px">The best reading of the past seven days was ${nf(best(q=>q[6])[6])} MW, ${say(best(q=>q[6])[0])}.</p><h3>Largest mapped parks, MW capacity</h3>${S.map(q=>row(esc(q[0].replace(' Solar','')),q[2],200,COL.solar)).join('')}`;chart('c1',[[COL.wind,ghi],[COL.solar,q=>q[6]]],Math.max(700,...R.map(q=>q[6])),'')}
+if(view=='cost'){const c=cost(r);p.innerHTML=`<h2>Estimated running cost</h2>${tag}<div class="n big" style="color:var(--oil)">${c.toFixed(2)} <small>Tk/kWh</small></div><p>Bangladesh has no hourly power market, so there is no spot price to show. This weights each hour's mix by average cost per source.</p><h3>Through the week, Tk/kWh</h3><svg id="c1"></svg><p style="margin-top:12px">Oil sets the swings. The highest hour was ${cost(best(cost)).toFixed(2)}, ${say(best(cost)[0])}, with oil plants at ${nf(best(cost)[3])} MW.</p>
+<h3>Cost used, Tk/kWh</h3>${[['Liquid fuel',17.8,'oil'],['Adani',13.83,'imp'],['Other India',9.33,'imp'],['Coal',6.36,'coal'],['Gas',3.52,'gas']].map(([n,v,k])=>`<div class="row"><span>${n}</span><div class="bar"><i style="width:${v/18*100}%;background:${COL[k]}"></i></div><span class="n">${v.toFixed(2)}</span></div>`).join('')}<p class="dim" style="margin-top:10px">Domestic figures are fuel only, FY2025-26, without capacity payments. Import figures are full purchase tariffs: Adani FY2025-26, other Indian supply FY2024-25. Hydro, solar, wind and nuclear are left out.</p>`;chart('c1',[[COL.oil,cost]],Math.max(10,Math.ceil(cost(best(cost)))),'Tk')}
+if(view=='about'&&!p.dataset.a){p.innerHTML=`<h2>Data and method</h2><p>${D.auto?'Checks for new readings twice an hour. The source itself publishes about two hours late.':'This copy is a fixed snapshot and does not update itself.'} Showing ${say(R[0][0])} to ${say(R[LAST][0])}, Bangladesh time.</p>
+<h3>Reported</h3><ul><li><a href="https://erp.powergrid.gov.bd/w/generations/view_generations">Power Grid Bangladesh</a>: supply by source, hourly plus 18:30 and 19:30.</li><li><a href="https://bpdb.gov.bd/pages/static-pages/6922db6e933eb65569e0a1bc">Power Development Board</a>: import link capacity and several plant sizes.</li><li><a href="https://world-nuclear.org/information-library/country-profiles/countries-a-f/bangladesh">World Nuclear Association</a>: Rooppur 1 size.</li></ul>
+<p>Check: a reading is shown only if its sources add up to the reported total, within 1%.</p>
+<h3>Mapped</h3><ul><li>OpenStreetMap: ${D.edges.length} line corridors, joined and simplified to about 1 km, and most of the ${D.plants.length} plants shown. Some plants may be retired, and a few in service may be missing.</li><li>Capacities for Banshkhali and Khulna 330 MW, and Banshkhali's position, were added by hand.</li><li>Borders: Natural Earth and geoBoundaries.</li></ul>
+<h3>Modelled</h3><ul><li>Hours marked as estimates take yesterday's value at the same time and add the recent day-on-day change. Tested on 21–28 December 2026, total supply was off by 2 to 4% on average and up to 18% at worst.</li><li>Line flows come from a simplified DC power flow. They are not measurements.</li><li>Each source's output is split across its plants by capacity.</li><li>Demand by region is an assumption: Dhaka 37%, Khulna and Rajshahi 12% each, Chattogram 10%, Cumilla 9%, Mymensingh 7%, Rangpur 6%, Sylhet 4%, Barishal 3%.</li><li>Sunlight and temperature: <a href="https://open-meteo.com/">Open-Meteo</a>.</li></ul>
+<h3>Cost</h3><ul><li><a href="https://bdpolicylab.com/stories/2026-10-23-electricity-bad-equilibrium">BDPolicyLab</a> for fuel, <a href="https://dailynewnation.com/news/861446">New Nation</a> for Adani, <a href="https://www.tbsnews.net/bangladesh/energy/adani-power-tariff-59-more-expensive-three-other-indian-suppliers-bangladesh">The Business Standard</a> for other imports.</li></ul>
+<p class="dim">Supply is what was generated or imported. Load shedding is not in this feed. Inspired by <a href="https://hillol.de/stromatlas/">StromAtlas</a> for Germany.</p>`;p.dataset.a=1}if(view!='about')delete p.dataset.a}
+function step(){const r=R[i];flow=D.edges.map((e,j)=>{let s=(r[12]||0)*D.flow[7][j];for(let k=0;k<10;k++)s+=r[k+2]*D.flow[k][j];return s/1000});$('wt').textContent=say(r[0]);$('ws').textContent=r.est?'Estimate, Bangladesh time':i==LAST?'Latest reading, Bangladesh time':'Bangladesh time';$('live').setAttribute('aria-pressed',i==LAST);$('t').value=i;$('t').setAttribute('aria-valuetext',$('wt').textContent);const x=$('tls')._X(i),c=$('cur');c.setAttribute('x1',x);c.setAttribute('x2',x);draw();panel()}
+function play(on){clearInterval(playing);playing=on?setInterval(()=>{i=(i+1)%N;step()},260):0;$('play').textContent=on?'❚❚':'▶';$('play').setAttribute('aria-label',on?'Pause':'Play the week')}
+function route(){const h=location.hash.slice(1);view=['overview','cross-border','solar','cost','about'].includes(h)?h:'overview';document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==view));$('panel').scrollTop=0;if(D)step()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.v});addEventListener('hashchange',route);
+$('t').oninput=e=>{play(0);i=+e.target.value;step()};$('play').onclick=()=>play(!playing);
+$('panel').addEventListener('click',e=>{const b=e.target.closest('.jump');if(b){play(0);i=R.findIndex(r=>r[0]==+b.dataset.h);step()}});
+for(const k in opt)$(k).onclick=()=>{opt[k]^=1;$(k).setAttribute('aria-pressed',!!opt[k]);draw()};
+$('zi').onclick=()=>zoom(1.5);$('zo').onclick=()=>zoom(1/1.5);$('zr').onclick=()=>{Z={k:1,x:0,y:0};draw()};
+$('find').onchange=e=>{const v=e.target.value.toLowerCase();if(!v)return;const q=D.plants.map(p=>[p[0],p[3],p[4]]).concat(D.nodes.map(n=>[n[0],n[1],n[2]])),h=q.find(a=>a[0].toLowerCase()==v)||q.find(a=>a[0].toLowerCase().includes(v));if(h){Z={k:7,x:0,y:0};const c=P(h[1],h[2]);Z.x=W/2-c[0];Z.y=H/2-c[1];draw();tip(W/2,H/2)}else{$('tip').textContent='No plant or substation by that name';$('tip').style.cssText='display:block;left:14px;top:14px'}};
+function status(){const lag=nowBD()-R[LAST][0],b=$('live');b.textContent=lag<4&&D.auto?'Live':'Latest';b.title=lag<4?'Newest reading: '+say(R[LAST][0]):'';$('age').textContent=lag<4?`Newest reading ${Math.max(1,Math.round(lag))} h ago`:lag<48?`Source delayed: newest reading ${Math.round(lag)} h ago`:`Readings stop at ${say(R[LAST][0])}`}
+function take(d){const was=R&&i!=LAST?R[i][0]:null;D.auto=d.auto;WX=d.weather;const rows=d.rows;R=rows.concat(estimate(rows));N=R.length;LAST=rows.length-1;const j=was==null?-1:R.findIndex(r=>r[0]>=was);i=j<0?LAST:j;$('t').max=N-1;status();delete $('panel').dataset.a}
+const load=()=>fetch('readings.json?t='+Math.floor(Date.now()/6e4),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+async function poll(){if(document.hidden||playing)return;try{take(await load())}catch(e){console.warn('Refresh failed, keeping the last readings',e);take({auto:D.auto,weather:WX,rows:R.slice(0,LAST+1)})}tline();step()}
+$('live').onclick=()=>{play(0);i=LAST;step()};
+Promise.all([...['grid.json','map.json'].map(f=>fetch(f).then(r=>r.json())),load()]).then(([a,b,c])=>{D=a;M=b;take(c);$('pl').innerHTML=[...new Set(D.plants.map(p=>p[0]))].sort().map(n=>`<option value="${esc(n)}">`).join('');tline();size();route();const ro=new ResizeObserver(()=>{tline();size();step()});ro.observe(map);document.fonts?.ready.then(()=>draw());setInterval(poll,3e5);document.addEventListener('visibilitychange',poll);requestAnimationFrame(pulse)}).catch(e=>{$('panel').innerHTML='<h2>The map data did not load</h2><p>Reload the page to try again.</p>';console.error(e)});
+}</script></body></html>
